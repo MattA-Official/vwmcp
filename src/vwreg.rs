@@ -124,10 +124,38 @@ fn manifest() -> String {
     )
 }
 
-fn package(key: char, mods: u8) -> Result<Vec<u8>> {
-    let add = ADD_SCRIPT
+fn add_script(key: char, mods: u8) -> String {
+    ADD_SCRIPT
         .replace("{{KEY}}", &key.to_string())
-        .replace("{{MODS}}", &mods.to_string());
+        .replace("{{MODS}}", &mods.to_string())
+}
+
+/// The workspace script, ready to run as a job inside Vectorworks to put the
+/// command in a menu and (re)assign its shortcut. `None` for shortcuts the
+/// workspace API cannot express (function keys).
+pub fn repair_script(hotkey: &Hotkey) -> Option<String> {
+    workspace_shortcut(hotkey).map(|(k, m)| add_script(k, m))
+}
+
+/// What the workspace script recorded the last time it ran
+/// (`ipc/workspace.json`), if it ever has.
+#[derive(Debug, Clone, Default, serde::Deserialize)]
+pub struct WorkspaceStatus {
+    #[serde(default)]
+    pub shortcut_set: bool,
+    #[serde(default)]
+    pub conflict: Option<String>,
+    #[serde(default)]
+    pub error: Option<String>,
+}
+
+pub fn workspace_status(paths: &crate::paths::Paths) -> Option<WorkspaceStatus> {
+    let bytes = std::fs::read(paths.pump_info.with_file_name("workspace.json")).ok()?;
+    serde_json::from_slice(&bytes).ok()
+}
+
+fn package(key: char, mods: u8) -> Result<Vec<u8>> {
+    let add = add_script(key, mods);
     let mut buf = std::io::Cursor::new(Vec::new());
     {
         let mut z = zip::ZipWriter::new(&mut buf);
@@ -239,6 +267,28 @@ mod tests {
         assert!(s.contains("KEY = 'B'") && s.contains("MODS = 3"));
         assert!(!s.contains("{{"));
         assert!(manifest().contains(PRODUCT_ID));
+    }
+
+    #[test]
+    fn workspace_status_is_read() {
+        let d = tempfile::tempdir().unwrap();
+        let p = crate::paths::Paths::at(d.path().to_path_buf());
+        assert!(workspace_status(&p).is_none());
+        std::fs::create_dir_all(d.path().join("ipc")).unwrap();
+        std::fs::write(
+            d.path().join("ipc").join("workspace.json"),
+            r#"{"shortcut_set": false, "conflict": "Foo", "steps": ["a"], "key": "B"}"#,
+        )
+        .unwrap();
+        let s = workspace_status(&p).unwrap();
+        assert!(!s.shortcut_set);
+        assert_eq!(s.conflict.as_deref(), Some("Foo"));
+        assert!(
+            repair_script(&Hotkey::parse("ctrl+shift+b").unwrap())
+                .unwrap()
+                .contains("KEY = 'B'")
+        );
+        assert!(repair_script(&Hotkey::parse("ctrl+f9").unwrap()).is_none());
     }
 
     #[test]

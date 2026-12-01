@@ -8,9 +8,11 @@ use std::time::Duration;
 use anyhow::{Context, Result};
 use serde_json::{Value, json};
 
-use crate::bridge::{Bridge, BridgeConfig};
+use std::io::IsTerminal;
+
+use crate::bridge::{Bridge, BridgeConfig, RunError};
 use crate::paths::{MENU_COMMAND_SCRIPT, Paths, sync_python};
-use crate::trigger::{Hotkey, platform_trigger};
+use crate::trigger::{Fire, Hotkey, NoTrigger, platform_trigger};
 
 pub struct InstallOptions {
     pub name: String,
@@ -253,11 +255,16 @@ pub fn vectorworks_steps(hotkey: &Hotkey) -> String {
     let mut pending = Vec::new();
     for r in &reports {
         match &r.state {
-            crate::vwreg::VersionState::Registered { plugin } => out.push_str(&format!(
-                "  {}: already set up ({})\n",
-                r.year,
-                plugin.display()
-            )),
+            crate::vwreg::VersionState::Registered { plugin } => {
+                out.push_str(&format!(
+                    "  {}: plug-in installed ({})\n",
+                    r.year,
+                    plugin.display()
+                ));
+                if let Some(warning) = shortcut_warning(hotkey) {
+                    out.push_str(&warning);
+                }
+            }
             crate::vwreg::VersionState::PackageReady => {
                 out.push_str(&format!(
                     "  {}: ready to install (one click, below)\n",
@@ -281,6 +288,30 @@ pub fn vectorworks_steps(hotkey: &Hotkey) -> String {
         out.push_str("\nNothing to do in Vectorworks. Check with:  vwmcp doctor");
     }
     out
+}
+
+/// A warning when the workspace script recorded that it could not assign
+/// the shortcut (the plug-in is then installed but nothing triggers it).
+fn shortcut_warning(hotkey: &Hotkey) -> Option<String> {
+    let status = crate::vwreg::workspace_status(&Paths::resolve().ok()?)?;
+    if status.shortcut_set {
+        return None;
+    }
+    let mut w = format!(
+        "    but {hotkey} could not be assigned to the vwmcp command{}.\n    \
+         Run `vwmcp doctor` to fix it.\n",
+        status
+            .error
+            .as_deref()
+            .map(|e| format!(" ({e})"))
+            .unwrap_or_default()
+    );
+    if let Some(c) = status.conflict {
+        w.push_str(&format!(
+            "    Note: {hotkey} is also assigned to \"{c}\" in this workspace.\n"
+        ));
+    }
+    Some(w)
 }
 
 pub fn install(opts: &InstallOptions) -> Result<()> {
@@ -345,6 +376,79 @@ pub fn uninstall(name: &str) -> Result<()> {
     Ok(())
 }
 
+/// The shortcut didn't reach the vwmcp command. Ask the user to click the
+/// command once by hand, and use that run to assign the shortcut through the
+/// workspace API. Returns whether the shortcut is now set.
+async fn repair_shortcut(paths: &Paths, hotkey: &Hotkey) -> Result<bool> {
+    let Some(script) = crate::vwreg::repair_script(hotkey) else {
+        println!(
+            "\n{hotkey} can't be assigned automatically (function keys aren't supported); \
+             assign it by hand as described below."
+        );
+        return Ok(false);
+    };
+    println!(
+        "\nvwmcp can assign {hotkey} itself if you run the vwmcp command once by hand.\n\
+         In Vectorworks, click vwmcp in its menu now: usually Tools > Utilities, or\n\
+         Tools > Third-party (in German: Extras > Partnerprodukte). Waiting 60 s …"
+    );
+    // No trigger: only the user's click may run this job.
+    let manual = Bridge::new(
+        paths.clone(),
+        Arc::new(NoTrigger),
+        BridgeConfig::default(),
+        hotkey.to_string(),
+    );
+    let r = manual
+        .run_with_pickup(
+            "assign shortcut",
+            &script,
+            json!({}),
+            Duration::from_secs(20),
+            Duration::from_secs(60),
+        )
+        .await;
+    let status = match r {
+        Ok(r) if r.ok => r.result,
+        Ok(r) => {
+            println!(
+                "✗ assigning the shortcut failed: {}",
+                r.error.unwrap_or_default()
+            );
+            return Ok(false);
+        }
+        Err(RunError::NotPickedUp { .. }) => {
+            println!(
+                "✗ The vwmcp command didn't run within 60 s. If you clicked it and nothing happened, \
+                 the command itself is broken: set it up again by hand (`vwmcp setup --manual`)."
+            );
+            return Ok(false);
+        }
+        Err(e) => return Err(e.into()),
+    };
+    if status
+        .get("shortcut_set")
+        .and_then(serde_json::Value::as_bool)
+        == Some(true)
+    {
+        println!("✓ The vwmcp command ran, and {hotkey} is now assigned to it.");
+        if let Some(c) = status.get("conflict").and_then(serde_json::Value::as_str) {
+            println!(
+                "  Note: \"{c}\" also uses {hotkey}. If the test below fails, remove it from that \
+                 command, or pick another shortcut (see docs: Change the shortcut)."
+            );
+        }
+        Ok(true)
+    } else {
+        println!(
+            "✗ The vwmcp command runs, but {hotkey} couldn't be assigned to it automatically. \
+             Assign it by hand: Tools > Workspaces > Edit Current Workspace > Menus, select vwmcp \
+             in the right-hand list and set the shortcut."
+        );
+        Ok(false)
+    }
+}
+
 pub async fn doctor() -> Result<()> {
     let paths = Paths::resolve()?;
     paths.ensure()?;
@@ -392,6 +496,13 @@ pub async fn doctor() -> Result<()> {
             Duration::from_secs(10),
         )
         .await;
+    let shortcut_ignored = matches!(
+        &r,
+        Err(RunError::NotPickedUp {
+            fire: Fire::Sent { .. },
+            ..
+        })
+    );
     match r {
         Ok(r) if r.ok => println!(
             "✓ round trip in {} ms: {}",
@@ -408,6 +519,32 @@ pub async fn doctor() -> Result<()> {
         Err(e) => {
             ok = false;
             println!("✗ {e}");
+        }
+    }
+    if shortcut_ignored && std::io::stdin().is_terminal() {
+        match repair_shortcut(&paths, &hotkey).await {
+            Ok(true) => {
+                print!("… Sending a test job with {hotkey} again … ");
+                let r = bridge
+                    .run_with_pickup(
+                        "doctor",
+                        "__result__ = 'ok'",
+                        json!({}),
+                        Duration::from_secs(10),
+                        Duration::from_secs(10),
+                    )
+                    .await;
+                match r {
+                    Ok(r) if r.ok => {
+                        println!("✓ vwmcp is ready.");
+                        return Ok(());
+                    }
+                    Ok(r) => println!("✗ the job ran but failed: {}", r.error.unwrap_or_default()),
+                    Err(e) => println!("✗ {e}"),
+                }
+            }
+            Ok(false) => {}
+            Err(e) => println!("✗ {e:#}"),
         }
     }
     if !ok {

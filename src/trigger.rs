@@ -43,7 +43,8 @@ pub trait Trigger: Send + Sync {
     fn settle(&self) {}
 }
 
-#[cfg_attr(windows, allow(dead_code))]
+/// A trigger that never fires: for jobs that only a manual run of the menu
+/// command may pick up, and for platforms without a trigger.
 pub struct NoTrigger;
 
 impl Trigger for NoTrigger {

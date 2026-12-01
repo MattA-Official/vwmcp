@@ -71,9 +71,9 @@ impl std::fmt::Display for RunError {
                     ),
                     Fire::Sent { .. } => write!(
                         f,
-                        "Vectorworks received the {hotkey} shortcut but the vwmcp menu command did not run. \
-                         Check that the command exists and that {hotkey} is assigned to it \
-                         (run `vwmcp setup` for the steps). {seen} Nothing was executed."
+                        "vwmcp sent {hotkey} to Vectorworks but the vwmcp menu command did not run. \
+                         Usually {hotkey} is not assigned to the vwmcp command, or another command uses it; \
+                         run `vwmcp doctor` in a terminal to check and fix it. {seen} Nothing was executed."
                     ),
                     Fire::Unavailable { reason } => write!(
                         f,

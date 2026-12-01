@@ -17,7 +17,7 @@ Close Claude Desktop, then double-click `vwmcp.exe`.
 A window opens and lists what it did. Look for these lines:
 
 ```
-vwmcp 0.3.0 installed to C:\Users\you\AppData\Local\vwmcp
+vwmcp 0.3.1 installed to C:\Users\you\AppData\Local\vwmcp
   Claude Desktop: registered "vectorworks" (restart Claude Desktop to load it).
 
 Vectorworks:
