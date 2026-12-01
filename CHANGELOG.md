@@ -4,6 +4,13 @@ All notable changes to vwmcp are recorded here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+### Fixed
+
+- The Install Partner Products set-up could put the vwmcp command in a menu without assigning its shortcut (seen with German Vectorworks Landmark 2027), so jobs never ran. It now looks for the command throughout the menu bar, checks that the shortcut was set, and records what it did in `ipc/workspace.json` ([#24](https://github.com/MattA-Official/vwmcp/issues/24)).
+- `vwmcp setup` no longer reports a version as set up when the shortcut couldn't be assigned there.
+- `vwmcp doctor` can assign a missing shortcut: when the shortcut doesn't reach the command, it asks you to click the command once and assigns the shortcut from that run.
+- The "did not run" error no longer claims Vectorworks received the shortcut; it says vwmcp sent it, and points to `vwmcp doctor`.
+
 ## [0.3.0] - 2026-10-11
 
 First public release.
