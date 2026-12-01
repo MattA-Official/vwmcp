@@ -15,7 +15,7 @@ Claude (or any MCP client) can run scripts in your open Vectorworks drawing, loo
 2. In Vectorworks: **Help › Install Partner Products… › vwmcp › Install**. Vectorworks restarts.
 3. Open Claude Desktop and ask it to check the Vectorworks connection.
 
-> **Status (0.3.0):** confirmed on Vectorworks 2027, including the one-click setup, background running and the tools. Vectorworks 2026 is supported but less tested; if vwmcp isn't listed in Install Partner Products, [set it up by hand](docs/how-to/register-manually.md).
+> **Status (0.3.1):** confirmed on Vectorworks 2027 in English, including the one-click setup, background running and the tools. Non-English versions are supported but less tested: if the shortcut doesn't work, `vwmcp doctor` can assign it for you. Vectorworks 2026 is also supported but less tested; if vwmcp isn't listed in Install Partner Products, [set it up by hand](docs/how-to/register-manually.md).
 
 That's all. Claude Desktop starts vwmcp itself, and Vectorworks loads its side automatically. To update, run a newer `vwmcp.exe` the same way.
 
