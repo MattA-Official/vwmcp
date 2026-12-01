@@ -1,6 +1,6 @@
 [package]
 name = "vwmcp"
-version = "0.3.0"
+version = "0.3.1"
 description = "MCP server for Vectorworks: a single Windows binary with one-click setup"
 license = "MIT"
 authors = ["Matt Adcock <git@matt-is.gay>"]

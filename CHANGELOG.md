@@ -4,6 +4,8 @@ All notable changes to vwmcp are recorded here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-01
+
 ### Fixed
 
 - The Install Partner Products set-up could put the vwmcp command in a menu without assigning its shortcut (seen with German Vectorworks Landmark 2027), so jobs never ran. It now looks for the command throughout the menu bar, checks that the shortcut was set, and records what it did in `ipc/workspace.json` ([#24](https://github.com/MattA-Official/vwmcp/issues/24)).
@@ -27,5 +29,6 @@ First public release.
 - Resource library install, browse and import, with skip, replace or rename on name clashes.
 - Documentation organised as tutorials, how-to guides, reference and explanation.
 
-[Unreleased]: https://github.com/MattA-Official/vwmcp/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/MattA-Official/vwmcp/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/MattA-Official/vwmcp/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/MattA-Official/vwmcp/releases/tag/v0.3.0
